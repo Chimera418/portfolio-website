@@ -5,6 +5,7 @@ import NotionBlockRenderer from '../../../components/archive/NotionBlockRenderer
 import { getArchiveEntryBySlug } from '../../../lib/notion/queries';
 import { getBlocks } from '../../../lib/notion/blocks';
 import type { ArchiveType } from '../../../lib/notion/types';
+import { sanitizeHttpUrl } from '../../../lib/security';
 
 const { type, slug } = Astro.params;
 
@@ -22,6 +23,9 @@ if (!entry) {
 
 // Fetch the blocks (strictly cached for 3 minutes to keep signed URLs fresh)
 const blocks = await getBlocks(entry.id);
+const safeImage = sanitizeHttpUrl(entry.image, { allowRelative: true });
+const safeLink = sanitizeHttpUrl(entry.link);
+const safeGithub = sanitizeHttpUrl(entry.github);
 
 const displayDate = new Date(entry.date).toLocaleDateString('en-US', {
   year: 'numeric',
@@ -33,16 +37,16 @@ const displayDate = new Date(entry.date).toLocaleDateString('en-US', {
 <Layout 
   title={`${entry.title} | ${type.charAt(0).toUpperCase() + type.slice(1)}`}
   description={entry.description}
-  ogImage={entry.image}
+  ogImage={safeImage || undefined}
 >
   <Navbar />
   
   <article class="mt-8 max-w-4xl mx-auto px-4 pb-20 animate-fade-in">
     <!-- Header -->
     <header class="mb-12 text-center">
-      {entry.image && (
+      {safeImage && (
         <img 
-          src={entry.image} 
+          src={safeImage} 
           alt={entry.title} 
           loading="eager"
           decoding="async"
@@ -70,15 +74,15 @@ const displayDate = new Date(entry.date).toLocaleDateString('en-US', {
         </a>
       </div>
       
-      {entry.link || entry.github ? (
+      {safeLink || safeGithub ? (
         <div class="mt-6 flex justify-center gap-4">
-          {entry.link && (
-            <a href={entry.link} target="_blank" rel="noopener noreferrer" class="px-4 py-2 bg-primary text-crust font-bold rounded hover:bg-primary-hover transition-colors">
+          {safeLink && (
+            <a href={safeLink} target="_blank" rel="noopener noreferrer" class="px-4 py-2 bg-primary text-crust font-bold rounded hover:bg-primary-hover transition-colors">
               Visit Site
             </a>
           )}
-          {entry.github && (
-            <a href={entry.github} target="_blank" rel="noopener noreferrer" class="px-4 py-2 bg-surface-dim border border-highlight-med text-text-primary font-bold rounded hover:border-primary transition-colors">
+          {safeGithub && (
+            <a href={safeGithub} target="_blank" rel="noopener noreferrer" class="px-4 py-2 bg-surface-dim border border-highlight-med text-text-primary font-bold rounded hover:border-primary transition-colors">
               GitHub Repo
             </a>
           )}

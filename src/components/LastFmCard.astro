@@ -182,8 +182,23 @@ const LASTFM_LOGO =
       if (trackEl) trackEl.textContent = track.name;
       if (artistEl) artistEl.textContent = track.artist;
 
-      if (imageEl && track.image) {
-        imageEl.innerHTML = `<img src="${track.image}" alt="${track.name}" class="w-full h-full object-cover">`;
+      const sanitizeHttpUrl = (raw) => {
+        if (typeof raw !== "string") return null;
+        try {
+          const parsed = new URL(raw.trim());
+          return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.href : null;
+        } catch {
+          return null;
+        }
+      };
+
+      const safeImage = sanitizeHttpUrl(track.image);
+      if (imageEl && safeImage) {
+        const img = document.createElement("img");
+        img.src = safeImage;
+        img.alt = String(track.name ?? "");
+        img.className = "w-full h-full object-cover";
+        imageEl.replaceChildren(img);
       }
 
       if (track.nowPlaying) {
@@ -212,7 +227,8 @@ const LASTFM_LOGO =
         }
       }
 
-      if (linkEl && track.url) linkEl.href = track.url;
+      const safeTrackUrl = sanitizeHttpUrl(track.url);
+      if (linkEl && safeTrackUrl) linkEl.href = safeTrackUrl;
     }
 
     async function fetchData() {
@@ -264,6 +280,16 @@ const LASTFM_LOGO =
       );
     }
 
+    function safeModalUrl(raw) {
+      if (typeof raw !== "string") return null;
+      try {
+        const parsed = new URL(raw.trim());
+        return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.href : null;
+      } catch {
+        return null;
+      }
+    }
+
     function renderList(tracks) {
       if (!listEl) return;
       if (!tracks || tracks.length === 0) {
@@ -273,14 +299,16 @@ const LASTFM_LOGO =
       }
       listEl.innerHTML = tracks
         .map((t) => {
-          const cover = t.image
-            ? `<img src="${escapeHtml(t.image)}" alt="" class="w-10 h-10 rounded object-cover flex-shrink-0 border border-highlight-med">`
+          const imgUrl = safeModalUrl(t.image);
+          const linkUrl = safeModalUrl(t.url) || "https://www.last.fm";
+          const cover = imgUrl
+            ? `<img src="${escapeHtml(imgUrl)}" alt="" class="w-10 h-10 rounded object-cover flex-shrink-0 border border-highlight-med">`
             : `<div class="w-10 h-10 rounded bg-overlay border border-highlight-med flex-shrink-0"></div>`;
           const badge = t.nowPlaying
             ? `<span class="flex-shrink-0 w-1.5 h-1.5 rounded-full animate-pulse" style="background:${ACCENT}"></span>`
             : "";
           return `
-            <a href="${escapeHtml(t.url)}" target="_blank" rel="noopener"
+            <a href="${escapeHtml(linkUrl)}" target="_blank" rel="noopener noreferrer"
                class="flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-overlay transition-colors group">
               ${cover}
               <div class="flex-1 min-w-0">

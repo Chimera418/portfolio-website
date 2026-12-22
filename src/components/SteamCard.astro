@@ -551,6 +551,39 @@ const { class: className, style } = Astro.props;
       'a plague tale: innocence': 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/752590/header.jpg'
     };
 
+    function gaSafeUrl(raw) {
+      if (typeof raw !== 'string') return '';
+      try {
+        const parsed = new URL(raw.trim());
+        return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.href : '';
+      } catch {
+        return '';
+      }
+    }
+
+    function attachSteamImgFallbacks(container) {
+      if (!container) return;
+      container.querySelectorAll('img[data-fallback-text]').forEach((img) => {
+        img.addEventListener('error', () => {
+          const retrySrc = img.getAttribute('data-retry-src');
+          if (retrySrc && !img.getAttribute('data-retried')) {
+            img.setAttribute('data-retried', '1');
+            img.setAttribute('src', retrySrc);
+            return;
+          }
+          const parent = img.parentElement;
+          if (!parent) return;
+          const wrap = document.createElement('div');
+          wrap.className = 'w-full h-full flex items-center justify-center bg-overlay';
+          const span = document.createElement('span');
+          span.className = 'font-pixel text-[8px] text-text-muted/60 uppercase';
+          span.textContent = img.getAttribute('data-fallback-text') || 'GAME';
+          wrap.appendChild(span);
+          parent.replaceChildren(wrap);
+        });
+      });
+    }
+
     function gaRenderRecent(games) {
       if (!gaListEl) return;
       if (!games || games.length === 0) {
@@ -563,11 +596,12 @@ const { class: className, style } = Astro.props;
           ${games.map((g) => {
             const sub = g.lastSeen ? relativeTime(g.lastSeen) : (g.playtime && g.playtime !== 'Played' ? g.playtime : "Recently played");
             const lowerName = (g.name || '').toLowerCase().trim();
-            const imgSrc = g.image || KNOWN_RECENTS_MAP[lowerName] || '';
+            const imgSrc = gaSafeUrl(g.image || KNOWN_RECENTS_MAP[lowerName] || '');
+            const gameUrl = gaSafeUrl(g.url) || 'https://store.steampowered.com';
             const fallbackChars = gaEscape((g.name || 'GAME').slice(0, 3).toUpperCase());
 
             return `
-              <a href="${gaEscape(g.url)}" target="_blank" rel="noopener noreferrer"
+              <a href="${gaEscape(gameUrl)}" target="_blank" rel="noopener noreferrer"
                  class="group flex items-center gap-3 px-3 py-2.5 rounded-lg border border-highlight-med/50 hover:border-[#66c0f4]/40 bg-surface-dim/50 hover:bg-surface-dim transition-all duration-150">
                 <div class="w-14 h-9 rounded-md overflow-hidden bg-overlay flex-shrink-0 border border-highlight-med/60 group-hover:border-[#66c0f4]/30 transition-colors flex items-center justify-center">
                   ${imgSrc ? `
@@ -576,7 +610,7 @@ const { class: className, style } = Astro.props;
                       alt=""
                       class="w-full h-full object-cover select-none"
                       loading="lazy"
-                      onerror="this.parentElement.innerHTML='<span class=\\'font-pixel text-[8px] text-text-muted/60 uppercase\\'>${fallbackChars}</span>'"
+                      data-fallback-text="${fallbackChars}"
                     />
                   ` : `
                     <span class="font-pixel text-[8px] text-text-muted/60 uppercase">${fallbackChars}</span>
@@ -593,6 +627,7 @@ const { class: className, style } = Astro.props;
           }).join('')}
         </div>
       `;
+      attachSteamImgFallbacks(gaListEl);
     }
 
     function gaRenderPerfect(games) {
@@ -618,8 +653,8 @@ const { class: className, style } = Astro.props;
               2483190: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2483190/c53fe3362cc3267a5d34aca3e796b90963e0e23f/header_alt_assets_6.jpg?t=1793894652",
               4796160: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/4796160/3dd47ea7113f34c01e6301639cc11ec9b6f58019/header.jpg?t=1791545817"
             };
-            const imgSrc = KNOWN_IMG_OVERRIDES[appid] || g.image || `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appid}/header.jpg`;
-            const capsuleSrc = g.capsule || '';
+            const imgSrc = gaSafeUrl(KNOWN_IMG_OVERRIDES[appid] || g.image || `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appid}/header.jpg`);
+            const capsuleSrc = gaSafeUrl(g.capsule || '');
             const fallbackLetter = gaEscape((g.name || '').slice(0, 3));
 
             return `
@@ -631,7 +666,8 @@ const { class: className, style } = Astro.props;
                     alt=""
                     class="w-full h-full object-cover select-none"
                     loading="lazy"
-                    onerror="if(!this.dataset.retry && '${capsuleSrc}'){this.dataset.retry='1';this.src='${gaEscape(capsuleSrc)}';}else{this.parentElement.innerHTML='<div class=\\'w-full h-full flex items-center justify-center bg-overlay\\'><span class=\\'font-pixel text-[8px] text-text-muted/60 uppercase\\'>${fallbackLetter}</span></div>';}"
+                    data-retry-src="${gaEscape(capsuleSrc)}"
+                    data-fallback-text="${fallbackLetter}"
                   />
                 </div>
                 <div class="flex-1 min-w-0">
@@ -643,6 +679,7 @@ const { class: className, style } = Astro.props;
           }).join('')}
         </div>
       `;
+      attachSteamImgFallbacks(gaListEl);
     }
 
     async function gaLoadRecent() {

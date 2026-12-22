@@ -42,16 +42,30 @@ export const GET: APIRoute = async (ctx) => {
     const wantsSnake = url.searchParams.get('game') === 'snake';
     const accentParam = (url.searchParams.get('accent') || url.searchParams.get('color') || 'mauve').toLowerCase().trim();
 
-    // Resolve target accent color to hex
-    let accentHex = CATPPUCCIN_ACCENTS[accentParam];
-    if (!accentHex) {
-      if (accentParam.startsWith('#') && (accentParam.length === 7 || accentParam.length === 4)) {
-        accentHex = accentParam;
-      } else if (/^[0-9a-f]{6}$/i.test(accentParam)) {
-        accentHex = `#${accentParam}`;
-      } else {
-        accentHex = '#cba6f7'; // Default to Mauve
-      }
+    // Resolve target accent color strictly to a validated #rrggbb hex string
+    const namedAccent = Object.prototype.hasOwnProperty.call(CATPPUCCIN_ACCENTS, accentParam)
+      ? CATPPUCCIN_ACCENTS[accentParam]
+      : undefined;
+
+    let accentHex: string;
+    if (namedAccent) {
+      accentHex = namedAccent;
+    } else if (/^#[0-9a-f]{6}$/i.test(accentParam)) {
+      accentHex = accentParam.toLowerCase();
+    } else if (/^#[0-9a-f]{3}$/i.test(accentParam)) {
+      const r = accentParam[1];
+      const g = accentParam[2];
+      const b = accentParam[3];
+      accentHex = `#${r}${r}${g}${g}${b}${b}`.toLowerCase();
+    } else if (/^[0-9a-f]{6}$/i.test(accentParam)) {
+      accentHex = `#${accentParam.toLowerCase()}`;
+    } else if (/^[0-9a-f]{3}$/i.test(accentParam)) {
+      const r = accentParam[0];
+      const g = accentParam[1];
+      const b = accentParam[2];
+      accentHex = `#${r}${r}${g}${g}${b}${b}`.toLowerCase();
+    } else {
+      accentHex = '#cba6f7'; // Default to Mauve
     }
 
     // Generate 4-step density gradient from empty surface-dim (#181825) to vibrant accent
@@ -188,6 +202,8 @@ export const GET: APIRoute = async (ctx) => {
       status: 200,
       headers: {
         'Content-Type': 'image/svg+xml; charset=utf-8',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data: https:; frame-ancestors 'self'",
         'Cache-Control': 'public, max-age=0, s-maxage=300, stale-while-revalidate=600',
         'Access-Control-Allow-Origin': '*'
       }

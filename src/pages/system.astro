@@ -605,8 +605,8 @@ You can run classic games in the GAMES folder, or use the Terminal to navigate t
       const validRoutes = ["about", "projects", "devlog", "guestbook", "contact", "labs", "games"];
 
       const staticCommands = {
-        help: "Available commands:<br/>  help     - Show this message<br/>  about    - About the creator<br/>  ls       - List directory contents<br/>  pwd      - Print working directory<br/>  whoami   - Print current user<br/>  date     - Print current date and time<br/>  echo     - Echo text back<br/>  cat      - Print file contents<br/>  clear    - Clear the terminal screen<br/>  cd       - Navigate (e.g. cd about, cd ..)",
-        about: "Hi, I'm Aneesh.<br/>I build things for the web. I like cats, dogs, and pixel art.",
+        help: "Available commands:\n  help     - Show this message\n  about    - About the creator\n  ls       - List directory contents\n  pwd      - Print working directory\n  whoami   - Print current user\n  date     - Print current date and time\n  echo     - Echo text back\n  cat      - Print file contents\n  clear    - Clear the terminal screen\n  cd       - Navigate (e.g. cd about, cd ..)",
+        about: "Hi, I'm Aneesh.\nI build things for the web. I like cats, dogs, and pixel art.",
       };
 
       function updatePrompt() {
@@ -615,14 +615,29 @@ You can run classic games in the GAMES folder, or use the Terminal to navigate t
         }
       }
 
-      function printLine(text, isCommand = false) {
+      function printLine(text, isCommand = false, trustedHtml = false) {
         if (!output) return;
         const line = document.createElement("div");
         line.className = "mb-2";
         if (isCommand) {
-          line.innerHTML = `<span class="text-green mr-3 font-bold">C:\\></span><span class="text-text-primary uppercase">${text}</span>`;
+          const prefix = document.createElement("span");
+          prefix.className = "text-green mr-3 font-bold";
+          prefix.textContent = "C:\\>";
+          const cmdSpan = document.createElement("span");
+          cmdSpan.className = "text-text-primary uppercase";
+          cmdSpan.textContent = String(text ?? "");
+          line.appendChild(prefix);
+          line.appendChild(cmdSpan);
+        } else if (trustedHtml) {
+          const bodySpan = document.createElement("span");
+          bodySpan.className = "text-text-primary leading-loose tracking-wider whitespace-pre-wrap";
+          bodySpan.innerHTML = text;
+          line.appendChild(bodySpan);
         } else {
-          line.innerHTML = `<span class="text-text-primary leading-loose tracking-wider whitespace-pre-wrap">${text}</span>`;
+          const bodySpan = document.createElement("span");
+          bodySpan.className = "text-text-primary leading-loose tracking-wider whitespace-pre-wrap";
+          bodySpan.textContent = String(text ?? "");
+          line.appendChild(bodySpan);
         }
         output.appendChild(line);
         if (container) {
@@ -644,7 +659,7 @@ You can run classic games in the GAMES folder, or use the Terminal to navigate t
           printLine(rawVal, true);
 
           if (cmd === "clear") {
-            if (output) output.innerHTML = "";
+            if (output) output.textContent = "";
             return;
           }
 
@@ -653,7 +668,7 @@ You can run classic games in the GAMES folder, or use the Terminal to navigate t
              out += "<div>GAMES/</div><div>DEVLOGS/</div><div>LABS/</div>";
              out += "<div class='text-text-primary font-normal'>readme.txt</div>";
              out += "</div>";
-             printLine(out);
+             printLine(out, false, true);
              return;
           }
 
@@ -697,7 +712,7 @@ You can run classic games in the GAMES folder, or use the Terminal to navigate t
             return;
           }
 
-          if (staticCommands[cmd]) {
+          if (Object.prototype.hasOwnProperty.call(staticCommands, cmd)) {
             printLine(staticCommands[cmd]);
           } else {
             printLine(`Bad command or file name`);

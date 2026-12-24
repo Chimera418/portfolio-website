@@ -665,8 +665,8 @@ const AVATAR_INDICES = Array.from({ length: 45 }, (_, i) => i);
 
   function createMessageHTML(msg: any) {
     // Escape basic HTML tags to prevent XSS
-    const escapeHTML = (str: string) =>
-      str.replace(
+    const escapeHTML = (str: unknown) =>
+      String(str ?? "").replace(
         /[&<>'"]/g,
         (tag) =>
           ({
@@ -678,13 +678,34 @@ const AVATAR_INDICES = Array.from({ length: 45 }, (_, i) => i);
           })[tag] || tag,
       );
 
+    // Allow only safe http: / https: URLs (blocks javascript:, data:, vbscript:, etc.)
+    const sanitizeUrl = (raw: unknown): string | null => {
+      if (typeof raw !== "string") return null;
+      const trimmed = raw.trim();
+      if (!trimmed || /[\u0000-\u001F\u007F]/.test(trimmed)) return null;
+      try {
+        const parsed = new URL(trimmed);
+        if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+          return parsed.href;
+        }
+        return null;
+      } catch {
+        return null;
+      }
+    };
+
     const safeName = escapeHTML(msg.name);
     const safeMsg = escapeHTML(msg.message);
     const safeHandle = msg.handle ? escapeHTML(msg.handle) : "";
-    const safeWebsite = msg.website ? escapeHTML(msg.website) : "";
-    const dateDisplay = msg.created_at
-      ? timeAgo(msg.created_at)
-      : msg.date || "Just now";
+    const validatedWebsite = sanitizeUrl(msg.website);
+    const safeWebsite = validatedWebsite ? escapeHTML(validatedWebsite) : "";
+    const rawAvatar = Number.parseInt(String(msg.avatarIdx ?? "0"), 10);
+    const safeAvatarIdx = Number.isFinite(rawAvatar)
+      ? Math.max(0, Math.min(44, rawAvatar))
+      : 0;
+    const dateDisplay = escapeHTML(
+      msg.created_at ? timeAgo(msg.created_at) : msg.date || "Just now",
+    );
 
     const getPlatformIcon = (platform: string) => {
       const p = platform?.toLowerCase() || "";
@@ -712,40 +733,49 @@ const AVATAR_INDICES = Array.from({ length: 45 }, (_, i) => i);
       }
     };
 
-    const getPlatformUrl = (platform: string, handle: string) => {
+    const getPlatformUrl = (platform: string, rawHandle: string): string | null => {
       const p = platform?.toLowerCase() || "";
-      const cleanHandle = handle.replace(/^@/, "");
+      const cleanHandle = String(rawHandle || "").trim().replace(/^@/, "");
+      const encoded = encodeURIComponent(cleanHandle);
       switch (p) {
         case "twitter":
-          return `https://x.com/${cleanHandle}`;
+          return `https://x.com/${encoded}`;
         case "github":
-          return `https://github.com/${cleanHandle}`;
+          return `https://github.com/${encoded}`;
         case "linkedin":
-          return `https://linkedin.com/in/${cleanHandle}`;
+          return `https://linkedin.com/in/${encoded}`;
         case "youtube":
-          return `https://youtube.com/@${cleanHandle}`;
+          return `https://youtube.com/@${encoded}`;
         case "dribbble":
-          return `https://dribbble.com/${cleanHandle}`;
+          return `https://dribbble.com/${encoded}`;
         case "twitch":
-          return `https://twitch.tv/${cleanHandle}`;
+          return `https://twitch.tv/${encoded}`;
         case "spotify":
-          return `https://open.spotify.com/user/${cleanHandle}`;
+          return `https://open.spotify.com/user/${encoded}`;
         case "instagram":
-          return `https://instagram.com/${cleanHandle}`;
+          return `https://instagram.com/${encoded}`;
         case "discord":
-          return `https://discord.com/users/${cleanHandle}`;
-        case "other":
-          return handle.startsWith("http") ? handle : `https://${cleanHandle}`;
+          return `https://discord.com/users/${encoded}`;
+        case "other": {
+          const candidate = /^https?:\/\//i.test(cleanHandle)
+            ? cleanHandle
+            : `https://${cleanHandle}`;
+          return sanitizeUrl(candidate);
+        }
         default:
-          return `https://x.com/${cleanHandle}`; // fallback for generic handles
+          return `https://x.com/${encoded}`; // fallback for generic handles
       }
     };
+
+    const platformUrl = msg.handle
+      ? getPlatformUrl(msg.platform, msg.handle)
+      : null;
 
     return `
       <div class="message-card bg-surface border-2 border-highlight-med rounded-xl p-5 hover:border-secondary/50 transition-all duration-300 group animate-fade-in">
         <div class="flex items-start gap-4">
           <div class="w-10 h-10 flex-shrink-0 bg-overlay border border-highlight-med rounded-lg flex items-center justify-center overflow-hidden group-hover:scale-110 transition-transform duration-200">
-             <div class="sprite-avatar" style="--sprite-idx: ${msg.avatarIdx};"></div>
+             <div class="sprite-avatar" style="--sprite-idx: ${safeAvatarIdx};"></div>
           </div>
           <div class="flex-grow min-w-0">
             <div class="flex items-center justify-between gap-2 mb-1 flex-wrap">
@@ -773,11 +803,18 @@ const AVATAR_INDICES = Array.from({ length: 45 }, (_, i) => i);
                     </span>
                   </button>
                 `
-                      : `
-                  <a href="${getPlatformUrl(msg.platform, safeHandle)}" target="_blank" rel="noopener noreferrer" class="flex items-center gap-1.5 text-text-muted hover:text-primary transition-colors duration-200" title="${safeHandle}">
+                      : platformUrl
+                        ? `
+                  <a href="${escapeHTML(platformUrl)}" target="_blank" rel="noopener noreferrer" class="flex items-center gap-1.5 text-text-muted hover:text-primary transition-colors duration-200" title="${safeHandle}">
                     ${getPlatformIcon(msg.platform)}
                     <span class="font-pixel text-[10px] tracking-wide mt-0.5">${safeHandle}</span>
                   </a>
+                `
+                        : `
+                  <span class="flex items-center gap-1.5 text-text-muted" title="${safeHandle}">
+                    ${getPlatformIcon(msg.platform)}
+                    <span class="font-pixel text-[10px] tracking-wide mt-0.5">${safeHandle}</span>
+                  </span>
                 `
                     : ""
                 }

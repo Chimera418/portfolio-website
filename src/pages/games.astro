@@ -571,15 +571,14 @@ const games = [
 </style>
 
 <script>
-  let chimeraDeviceId = localStorage.getItem('chimera_arcade_device_id');
-  if (!chimeraDeviceId) {
-    if (typeof crypto !== 'undefined' && crypto.randomUUID) {
-      chimeraDeviceId = crypto.randomUUID();
-    } else {
-      chimeraDeviceId = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
-    }
-    localStorage.setItem('chimera_arcade_device_id', chimeraDeviceId);
-  }
+  const escapeLeaderboardHtml = (str: unknown) =>
+    String(str ?? '').replace(/[&<>"']/g, (ch) => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;',
+    })[ch] || ch);
 
   const cards    = document.querySelectorAll('.game-card');
   const overlay  = document.getElementById('game-overlay') as HTMLElement | null;
@@ -769,8 +768,8 @@ const games = [
     activeScore = null;
     
     try {
-      const res = await fetch(`/api/leaderboard?game=${gameId}&deviceId=${chimeraDeviceId || ''}`, {
-        headers: { 'x-device-id': chimeraDeviceId || '' }
+      const res = await fetch(`/api/leaderboard?game=${encodeURIComponent(gameId)}`, {
+        credentials: 'same-origin'
       });
       if (!res.ok) throw new Error('Failed to load');
       const data = await res.json();
@@ -788,9 +787,9 @@ const games = [
           <div class="flex items-center justify-between bg-surface-dim p-2 rounded border border-highlight-med/50 gap-2">
             <div class="flex items-center gap-3 min-w-0 flex-1">
               <span class="font-pixel text-[10px] ${rankColor} shrink-0">#${i + 1}</span>
-              <span class="font-pixel text-xs text-primary uppercase truncate">${entry.player}</span>
+              <span class="font-pixel text-xs text-primary uppercase truncate">${escapeLeaderboardHtml(entry.player)}</span>
             </div>
-            <span class="font-pixel text-[10px] text-text-primary shrink-0">${entry.score}</span>
+            <span class="font-pixel text-[10px] text-text-primary shrink-0">${escapeLeaderboardHtml(entry.score)}</span>
           </div>
         `;
       });
@@ -805,11 +804,11 @@ const games = [
     try {
       const res = await fetch('/api/leaderboard', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 
-          'Content-Type': 'application/json',
-          'x-device-id': chimeraDeviceId || ''
+          'Content-Type': 'application/json'
         },
-        body: JSON.stringify({ game: active, player: username, score: activeScore, deviceId: chimeraDeviceId || '' })
+        body: JSON.stringify({ game: active, player: username, score: activeScore })
       });
       const data = await res.json();
       
@@ -848,8 +847,8 @@ const games = [
       } else {
         // They don't have a username, check if they got top 10
         try {
-          const res = await fetch(`/api/leaderboard?game=${active}&deviceId=${chimeraDeviceId || ''}`, {
-            headers: { 'x-device-id': chimeraDeviceId || '' }
+          const res = await fetch(`/api/leaderboard?game=${encodeURIComponent(active)}`, {
+            credentials: 'same-origin'
           });
           if (!res.ok) return;
           const data = await res.json();
@@ -939,10 +938,10 @@ const games = [
         html += `
           <div class="bg-surface border-2 border-highlight-med rounded-md p-5 flex flex-col items-center justify-center text-center relative overflow-hidden group hover:border-primary transition-[border-color,box-shadow] duration-300 hover:shadow-[0_0_20px_color-mix(in_srgb,var(--primary)_20%,transparent)]">
             <div class="absolute inset-0 opacity-[0.03] pointer-events-none" style="background-image: repeating-linear-gradient(0deg, transparent, transparent 2px, #fff 2px, #fff 4px);"></div>
-            <div class="text-[10px] text-primary font-pixel uppercase tracking-widest mb-4 z-10 drop-shadow-[0_0_6px_color-mix(in_srgb,var(--primary)_50%,transparent)]">${info.title}</div>
+            <div class="text-[10px] text-primary font-pixel uppercase tracking-widest mb-4 z-10 drop-shadow-[0_0_6px_color-mix(in_srgb,var(--primary)_50%,transparent)]">${escapeLeaderboardHtml(info.title)}</div>
             ${top 
-              ? `<div class="text-lg md:text-xl font-bold text-text-primary font-pixel z-10 drop-shadow-[0_0_8px_rgba(255,255,255,0.2)] w-full truncate px-2">${top.player}</div>
-                 <div class="text-sm text-yellow font-pixel mt-3 z-10 font-bold">${top.score} <span class="opacity-70 text-[10px] font-normal uppercase tracking-widest ml-1">${info.unit}</span></div>`
+              ? `<div class="text-lg md:text-xl font-bold text-text-primary font-pixel z-10 drop-shadow-[0_0_8px_rgba(255,255,255,0.2)] w-full truncate px-2">${escapeLeaderboardHtml(top.player)}</div>
+                 <div class="text-sm text-yellow font-pixel mt-3 z-10 font-bold">${escapeLeaderboardHtml(top.score)} <span class="opacity-70 text-[10px] font-normal uppercase tracking-widest ml-1">${escapeLeaderboardHtml(info.unit)}</span></div>`
               : `<div class="text-lg md:text-xl font-bold text-text-muted/20 font-pixel z-10 w-full truncate px-2">---</div>
                  <div class="text-[10px] text-text-muted/40 font-pixel mt-3 z-10 uppercase tracking-widest">Unclaimed</div>`
             }

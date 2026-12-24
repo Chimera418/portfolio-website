@@ -1,5 +1,7 @@
 ---
 import NotionBlockRenderer from './NotionBlockRenderer.astro';
+import { escapeHtml, sanitizeHttpUrl } from '../../lib/security';
+
 export interface Props {
   blocks?: any[];
   block?: any;
@@ -8,22 +10,28 @@ const { blocks: rawBlocks, block: singleBlock } = Astro.props;
 const blocks = Array.isArray(rawBlocks) ? rawBlocks : (singleBlock ? [singleBlock] : []);
 
 function getRichText(richTextArr: any[]) {
-  if (!richTextArr) return '';
+  if (!Array.isArray(richTextArr)) return '';
   return richTextArr.map((t: any) => {
-    let text = t.plain_text;
-    if (t.href) text = `<a href="${t.href}" class="text-accent hover:underline">${text}</a>`;
-    if (t.annotations.bold) text = `<strong>${text}</strong>`;
-    if (t.annotations.italic) text = `<em>${text}</em>`;
-    if (t.annotations.strikethrough) text = `<del>${text}</del>`;
-    if (t.annotations.underline) text = `<u>${text}</u>`;
-    if (t.annotations.code) text = `<code class="bg-base/50 text-accent px-1 rounded">${text}</code>`;
+    let text = escapeHtml(t?.plain_text ?? '');
+    const safeHref = t?.href ? sanitizeHttpUrl(t.href, { allowRelative: true }) : null;
+    if (safeHref) {
+      const isExternal = /^https?:\/\//i.test(safeHref);
+      const extraAttrs = isExternal ? ' target="_blank" rel="noopener noreferrer"' : '';
+      text = `<a href="${escapeHtml(safeHref)}"${extraAttrs} class="text-accent hover:underline">${text}</a>`;
+    }
+    const annotations = t?.annotations || {};
+    if (annotations.bold) text = `<strong>${text}</strong>`;
+    if (annotations.italic) text = `<em>${text}</em>`;
+    if (annotations.strikethrough) text = `<del>${text}</del>`;
+    if (annotations.underline) text = `<u>${text}</u>`;
+    if (annotations.code) text = `<code class="bg-base/50 text-accent px-1 rounded">${text}</code>`;
     return text;
   }).join('');
 }
 ---
 
 {blocks.map((block) => {
-  const { type, id } = block;
+  const { type } = block;
 
   if (type === 'paragraph') {
     return <p class="mb-4 whitespace-pre-wrap" set:html={getRichText(block.paragraph.rich_text)}></p>;
@@ -64,18 +72,28 @@ function getRichText(richTextArr: any[]) {
   }
 
   if (type === 'code') {
+    const rawLang = typeof block.code?.language === 'string' ? block.code.language : 'text';
+    const safeLang = /^[a-z0-9_-]+$/i.test(rawLang) ? rawLang : 'text';
+    const codeText = Array.isArray(block.code?.rich_text)
+      ? block.code.rich_text.map((r: any) => r?.plain_text ?? '').join('')
+      : '';
     return (
-      <pre class="bg-crust p-4 rounded-lg overflow-x-auto my-4 text-sm border border-surface0"><code class={`language-${block.code.language}`}>{block.code.rich_text[0]?.plain_text}</code></pre>
+      <pre class="bg-crust p-4 rounded-lg overflow-x-auto my-4 text-sm border border-surface0"><code class={`language-${safeLang}`}>{codeText}</code></pre>
     );
   }
 
   if (type === 'image') {
-    const src = block.image.type === 'external' ? block.image.external.url : block.image.file.url;
-    const caption = block.image.caption?.length ? getRichText(block.image.caption) : '';
+    const rawSrc = block.image.type === 'external' ? block.image.external?.url : block.image.file?.url;
+    const src = sanitizeHttpUrl(rawSrc);
+    if (!src) return null;
+    const captionHtml = block.image.caption?.length ? getRichText(block.image.caption) : '';
+    const captionPlain = Array.isArray(block.image.caption)
+      ? block.image.caption.map((c: any) => c?.plain_text ?? '').join('')
+      : '';
     return (
       <figure class="my-6">
-        <img src={src} alt={caption.replace(/<[^>]*>?/gm, '')} class="rounded-lg max-w-full h-auto border border-surface0" loading="lazy" />
-        {caption && <figcaption class="text-sm text-subtext0 mt-2 text-center" set:html={caption}></figcaption>}
+        <img src={src} alt={captionPlain} class="rounded-lg max-w-full h-auto border border-surface0" loading="lazy" />
+        {captionHtml && <figcaption class="text-sm text-subtext0 mt-2 text-center" set:html={captionHtml}></figcaption>}
       </figure>
     );
   }
@@ -97,3 +115,4 @@ function getRichText(richTextArr: any[]) {
   // Fallback for unsupported block types
   return <div class="hidden" data-unsupported-block={type}></div>;
 })}
+

@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { timingSafeEqualStr } from '../../lib/security';
 
 export const prerender = false;
 
@@ -182,7 +183,28 @@ async function fetchAndVerifyAllPerfectGames(): Promise<PerfectGame[]> {
 
 export const GET: APIRoute = async (ctx) => {
   const url = ctx?.url || (ctx?.request ? new URL(ctx.request.url) : new URL('http://localhost/api/steam-perfect'));
-  const forceRefresh = url.searchParams.get('refresh') === '1' || url.searchParams.get('flush') === '1';
+  const requestedRefresh = url.searchParams.get('refresh') === '1' || url.searchParams.get('flush') === '1';
+
+  let forceRefresh = false;
+  if (requestedRefresh) {
+    const expectedSecret =
+      (import.meta.env?.CACHE_REVALIDATE_SECRET as string | undefined) ||
+      process.env.CACHE_REVALIDATE_SECRET;
+    const authHeader = ctx?.request?.headers.get('authorization') || '';
+    const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const providedSecret = bearerToken || ctx?.request?.headers.get('x-revalidate-secret')?.trim() || '';
+
+    if (!expectedSecret || !providedSecret || !timingSafeEqualStr(providedSecret, expectedSecret)) {
+      return new Response(JSON.stringify({ error: 'Unauthorized cache refresh' }), {
+        status: 401,
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-store',
+        },
+      });
+    }
+    forceRefresh = true;
+  }
 
   // 1. Check in-memory cache
   if (!forceRefresh && inMemoryCache && Date.now() - inMemoryCache.timestamp < CACHE_TTL_MS) {

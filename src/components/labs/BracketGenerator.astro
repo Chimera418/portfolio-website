@@ -138,6 +138,15 @@
     const bracketH       = numR1Matches * MATCH_H; // total height of the match area
     const connColor      = 'var(--highlight-med, #403d52)';
 
+    const escapeHTML = (str: string) =>
+      str.replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;',
+      }[ch] || ch));
+
     // ── Build HTML ────────────────────────────────────────────────────────────
     let html = `<div style="display:flex;align-items:flex-start;min-width:max-content;padding:4px 8px 8px;">`;
 
@@ -159,8 +168,8 @@
 
         html += `<div style="height:${matchSlotH}px;display:flex;flex-direction:column;justify-content:center;padding:0 4px;box-sizing:border-box;">`;
         html += `<div style="display:flex;flex-direction:column;gap:${GAP}px;">`;
-        html += `<div class="bracket-team-box${isBye1 ? ' bye' : ''}">${isBye1 ? 'BYE' : p1}</div>`;
-        html += `<div class="bracket-team-box${isBye2 ? ' bye' : ''}">${isBye2 ? 'BYE' : (p2 ?? 'TBD')}</div>`;
+        html += `<div class="bracket-team-box${isBye1 ? ' bye' : ''}">${isBye1 ? 'BYE' : escapeHTML(p1)}</div>`;
+        html += `<div class="bracket-team-box${isBye2 ? ' bye' : ''}">${isBye2 ? 'BYE' : escapeHTML(p2 ?? 'TBD')}</div>`;
         html += `</div></div>`;
       });
 

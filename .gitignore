@@ -18,3 +18,5 @@ dist/
 .nekojs_temp/
 
 todo.list
+
+.vercel

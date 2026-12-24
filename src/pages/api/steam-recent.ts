@@ -48,8 +48,8 @@ async function resolveSteamThumbnail(name: string): Promise<string | null> {
 }
 
 export const GET: APIRoute = async () => {
-  const UPSTASH_URL = import.meta.env.UPSTASH_REDIS_REST_URL;
-  const UPSTASH_TOKEN = import.meta.env.UPSTASH_REDIS_REST_TOKEN;
+  const UPSTASH_URL = import.meta.env.UPSTASH_REDIS_REST_URL || process.env.UPSTASH_REDIS_REST_URL;
+  const UPSTASH_TOKEN = import.meta.env.UPSTASH_REDIS_REST_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
 
   try {
     if (!UPSTASH_URL || !UPSTASH_TOKEN) {

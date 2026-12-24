@@ -1,0 +1,43 @@
+name: Sync Lanyard Game Activity
+
+on:
+  schedule:
+    # Check Lanyard every 5 minutes and ping the site when a game is active
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check Lanyard and ping website if playing
+        run: |
+          node -e "
+          const LANYARD_USER_ID = '736465046317563915';
+          const SITE_ENDPOINT = 'https://chimera-realm.foo/api/steam';
+
+          (async () => {
+            const res = await fetch('https://api.lanyard.rest/v1/users/' + LANYARD_USER_ID);
+            if (!res.ok) throw new Error('Lanyard returned ' + res.status);
+            const json = await res.json();
+            const activities = json?.data?.activities ?? [];
+            const hasGame = activities.some((a) => a && a.type === 0 && a.name);
+
+            if (!hasGame) {
+              console.log('No active game detected on Lanyard. Skipping website ping.');
+              return;
+            }
+
+            console.log('Active game detected on Lanyard! Pinging', SITE_ENDPOINT);
+            const ping = await fetch(SITE_ENDPOINT, {
+              headers: { 'User-Agent': 'ChimerasRealm-LanyardSync/1.0' }
+            });
+            const body = await ping.text();
+            console.log('Website response:', ping.status, body.slice(0, 300));
+            if (!ping.ok) process.exit(1);
+          })().catch((err) => {
+            console.error('Lanyard sync failed:', err);
+            process.exit(1);
+          });
+          "

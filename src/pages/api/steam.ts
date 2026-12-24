@@ -242,8 +242,8 @@ export const GET: APIRoute = async () => {
 
     if (!gameActivity) {
       // Fetch from Upstash Redis if available
-      const UPSTASH_URL = import.meta.env.UPSTASH_REDIS_REST_URL;
-      const UPSTASH_TOKEN = import.meta.env.UPSTASH_REDIS_REST_TOKEN;
+      const UPSTASH_URL = import.meta.env.UPSTASH_REDIS_REST_URL || process.env.UPSTASH_REDIS_REST_URL;
+      const UPSTASH_TOKEN = import.meta.env.UPSTASH_REDIS_REST_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
       let cachedGame = null;
       if (UPSTASH_URL && UPSTASH_TOKEN) {
         try {
@@ -272,8 +272,8 @@ export const GET: APIRoute = async () => {
     let image: string | null = null;
     
     // 1. Try to fetch high-quality cover from IGDB
-    const igdbClientId = import.meta.env.IGDB_CLIENT_ID;
-    const igdbClientSecret = import.meta.env.IGDB_CLIENT_SECRET;
+    const igdbClientId = import.meta.env.IGDB_CLIENT_ID || process.env.IGDB_CLIENT_ID;
+    const igdbClientSecret = import.meta.env.IGDB_CLIENT_SECRET || process.env.IGDB_CLIENT_SECRET;
     
     if (igdbClientId && igdbClientSecret && igdbClientId !== 'your_client_id_here') {
       const token = await getIgdbToken(igdbClientId, igdbClientSecret);
@@ -305,22 +305,22 @@ export const GET: APIRoute = async () => {
       last_seen: Date.now()
     };
 
-    // Save to Upstash Redis globally
-    const UPSTASH_URL = import.meta.env.UPSTASH_REDIS_REST_URL;
-    const UPSTASH_TOKEN = import.meta.env.UPSTASH_REDIS_REST_TOKEN;
+    // Save to Upstash Redis globally (awaited so serverless runtimes don't drop writes)
+    const UPSTASH_URL = import.meta.env.UPSTASH_REDIS_REST_URL || process.env.UPSTASH_REDIS_REST_URL;
+    const UPSTASH_TOKEN = import.meta.env.UPSTASH_REDIS_REST_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
     if (UPSTASH_URL && UPSTASH_TOKEN) {
       const auth = { Authorization: `Bearer ${UPSTASH_TOKEN}` };
 
-      fetch(`${UPSTASH_URL}/set/last_played_game`, {
+      const saveLastPlayed = fetch(`${UPSTASH_URL}/set/last_played_game`, {
         method: 'POST',
         headers: auth,
         body: JSON.stringify(game)
-      }).catch(() => {});
+      }).catch((err) => console.error('Upstash save last_played_game error:', err));
 
       // Maintain a rolling "recently played" list from Lanyard presence
       // (most-recent-first, de-duped by name, capped at 10). This is what the
       // games card's "recent" modal reads — no Steam Web API key required.
-      (async () => {
+      const saveRecentGames = (async () => {
         try {
           const r = await fetch(`${UPSTASH_URL}/get/recent_games`, { headers: auth });
           const j = await r.json();
@@ -342,8 +342,12 @@ export const GET: APIRoute = async () => {
             headers: auth,
             body: JSON.stringify(list),
           });
-        } catch {}
+        } catch (err) {
+          console.error('Upstash save recent_games error:', err);
+        }
       })();
+
+      await Promise.allSettled([saveLastPlayed, saveRecentGames]);
     }
 
     return new Response(JSON.stringify({ game }), {

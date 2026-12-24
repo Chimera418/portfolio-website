@@ -6,44 +6,44 @@ interface Props {
 }
 const { class: className } = Astro.props;
 
-const ACCENT = "#d51007"; // Last.fm red
+const ACCENT = "#eb743b"; // ListenBrainz orange
 
-// Official Last.fm logo path (simple-icons)
-const LASTFM_LOGO =
-  "M10.584 17.21l-.88-2.392s-1.43 1.594-3.573 1.594c-1.897 0-3.244-1.649-3.244-4.288 0-3.382 1.704-4.591 3.381-4.591 2.42 0 3.189 1.567 3.849 3.574l.88 2.749c.88 2.666 2.529 4.81 7.285 4.81 3.409 0 5.718-1.044 5.718-3.793 0-2.227-1.265-3.381-3.63-3.931l-1.758-.385c-1.21-.275-1.567-.77-1.567-1.595 0-.934.742-1.484 1.952-1.484 1.32 0 2.034.495 2.144 1.677l2.749-.33c-.22-2.474-1.924-3.492-4.729-3.492-2.474 0-4.893.935-4.893 3.932 0 1.87.907 3.051 3.189 3.601l1.87.44c1.402.33 1.869.907 1.869 1.704 0 1.017-.99 1.43-2.86 1.43-2.776 0-3.93-1.457-4.59-3.464l-.907-2.75c-1.155-3.573-2.997-4.893-6.653-4.893C2.144 5.333 0 7.89 0 12.233c0 4.18 2.144 6.434 5.993 6.434 3.106 0 4.591-1.457 4.591-1.457z";
+// ListenBrainz hexagon/wave mark (simple-icons style 24x24)
+const LISTENBRAINZ_LOGO =
+  "M12 0L1.608 6v12L12 24l10.392-6V6L12 0zm-.6 3.553v16.894L4.2 16.29V7.71l7.2-4.157zm1.2 0l7.2 4.157v8.58l-7.2 4.157V3.553z";
 ---
 
-<BentoCard title="Now Playing" className={className} tag="LASTFM_API">
+<BentoCard title="Now Playing" class={className} tag="LISTENBRAINZ">
   <div class="flex flex-col justify-between h-full relative z-10 pt-1 gap-4">
     <!-- Album art + track info -->
     <div class="flex items-center gap-4">
       <div
-        id="lastfm-image"
+        id="lb-image"
         class="h-16 w-16 md:h-20 md:w-20 rounded-lg shadow-[2px_2px_0_rgba(0,0,0,0.5)] bg-overlay border border-highlight-med flex items-center justify-center text-xs text-text-muted font-pixel overflow-hidden flex-shrink-0"
       >
         <span class="animate-pulse">...</span>
       </div>
       <div class="flex-1 min-w-0 flex flex-col justify-center gap-1">
         <h4
-          id="lastfm-track"
+          id="lb-track"
           class="font-bold text-text-primary text-sm md:text-base truncate"
         >
           Connecting...
         </h4>
         <p
-          id="lastfm-artist"
+          id="lb-artist"
           class="text-text-muted text-xs md:text-sm truncate"
         >
-          Establishing link to Last.fm
+          Establishing link to ListenBrainz
         </p>
         <!-- Status pill inline with track info -->
         <div class="flex items-center gap-1.5 mt-0.5">
           <span
-            id="lastfm-status-dot"
+            id="lb-status-dot"
             class="w-1.5 h-1.5 rounded-full bg-text-muted flex-shrink-0 -translate-y-[1px]"
           ></span>
           <span
-            id="lastfm-status-text"
+            id="lb-status-text"
             class="font-pixel text-[9px] uppercase tracking-widest text-text-muted"
             >Offline</span
           >
@@ -51,13 +51,13 @@ const LASTFM_LOGO =
       </div>
     </div>
 
-    <!-- CTA row: View on Last.fm + Recent tracks button -->
+    <!-- CTA row: View on ListenBrainz + Recent tracks button -->
     <div class="flex items-center gap-2">
       <a
-        id="lastfm-link"
-        href="https://www.last.fm"
+        id="lb-link"
+        href="https://listenbrainz.org"
         target="_blank"
-        rel="noopener"
+        rel="noopener noreferrer"
         class="flex flex-1 min-w-0 items-center justify-between gap-3 px-4 py-2.5 rounded-lg border-2 border-highlight-med bg-overlay hover:bg-surface transition-[background-color,border-color] duration-200 group"
         style={`--accent: ${ACCENT};`}
       >
@@ -68,12 +68,12 @@ const LASTFM_LOGO =
             viewBox="0 0 24 24"
             fill="currentColor"
           >
-            <path d={LASTFM_LOGO}></path>
+            <path d={LISTENBRAINZ_LOGO}></path>
           </svg>
           <span
-            id="lastfm-listen-text"
+            id="lb-listen-text"
             class="font-pixel text-[10px] uppercase tracking-widest text-text-muted group-hover:text-[var(--accent)] transition-colors truncate"
-            >View on Last.fm</span
+            >View on ListenBrainz</span
           >
         </div>
         <svg
@@ -88,7 +88,7 @@ const LASTFM_LOGO =
       </a>
 
       <button
-        id="lastfm-recent-btn"
+        id="lb-recent-btn"
         type="button"
         aria-label="Show recent tracks"
         title="Recent tracks"
@@ -107,31 +107,31 @@ const LASTFM_LOGO =
 
 <!-- Recent tracks modal -->
 <div
-  id="lastfm-modal"
+  id="lb-modal"
   class="fixed inset-0 z-[200] hidden items-center justify-center p-4"
   style={`--accent: ${ACCENT};`}
 >
-  <div class="lastfm-modal-backdrop absolute inset-0 bg-black/70 backdrop-blur-sm"></div>
+  <div class="lb-modal-backdrop absolute inset-0 bg-black/70 backdrop-blur-sm"></div>
   <div
     class="relative z-10 w-full max-w-md bg-surface border-2 border-highlight-med rounded-xl shadow-2xl shadow-black/50 max-h-[80vh] flex flex-col overflow-hidden"
   >
     <div class="flex items-center justify-between px-4 py-3 border-b border-highlight-med">
       <div class="flex items-center gap-2">
         <svg class="w-4 h-4" style={`color: ${ACCENT};`} viewBox="0 0 24 24" fill="currentColor">
-          <path d={LASTFM_LOGO}></path>
+          <path d={LISTENBRAINZ_LOGO}></path>
         </svg>
         <h3 class="font-pixel text-[11px] uppercase tracking-widest text-text-primary">
           Recent Tracks
         </h3>
       </div>
       <button
-        class="lastfm-modal-close text-text-muted hover:text-text-primary transition-colors p-1 -mr-1"
+        class="lb-modal-close text-text-muted hover:text-text-primary transition-colors p-1 -mr-1"
         aria-label="Close"
       >
         <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
       </button>
     </div>
-    <div id="lastfm-list" class="overflow-y-auto p-2 flex-1">
+    <div id="lb-list" class="overflow-y-auto p-2 flex-1">
       <p class="text-text-muted text-sm text-center py-8 font-pixel text-[10px] uppercase tracking-widest animate-pulse">
         Loading...
       </p>
@@ -152,16 +152,16 @@ const LASTFM_LOGO =
     const FETCH_INTERVAL = 30000;
 
     function updateCard(data) {
-      const imageEl = document.getElementById("lastfm-image");
-      const trackEl = document.getElementById("lastfm-track");
-      const artistEl = document.getElementById("lastfm-artist");
-      const statusDot = document.getElementById("lastfm-status-dot");
-      const statusText = document.getElementById("lastfm-status-text");
-      const linkEl = document.getElementById("lastfm-link");
+      const imageEl = document.getElementById("lb-image");
+      const trackEl = document.getElementById("lb-track");
+      const artistEl = document.getElementById("lb-artist");
+      const statusDot = document.getElementById("lb-status-dot");
+      const statusText = document.getElementById("lb-status-text");
+      const linkEl = document.getElementById("lb-link");
 
       if (!data || !data.track) {
         if (trackEl) trackEl.textContent = "System Idle";
-        if (artistEl) artistEl.textContent = "No recent scrobbles";
+        if (artistEl) artistEl.textContent = "No recent listens";
         if (imageEl)
           imageEl.innerHTML =
             '<span class="text-text-muted font-pixel text-[10px]">IDLE</span>';
@@ -193,12 +193,21 @@ const LASTFM_LOGO =
       };
 
       const safeImage = sanitizeHttpUrl(track.image);
-      if (imageEl && safeImage) {
-        const img = document.createElement("img");
-        img.src = safeImage;
-        img.alt = String(track.name ?? "");
-        img.className = "w-full h-full object-cover";
-        imageEl.replaceChildren(img);
+      if (imageEl) {
+        if (safeImage) {
+          const img = document.createElement("img");
+          img.src = safeImage;
+          img.alt = String(track.name ?? "");
+          img.className = "w-full h-full object-cover";
+          img.onerror = () => {
+            imageEl.innerHTML =
+              '<span class="text-text-muted font-pixel text-[10px]">♪</span>';
+          };
+          imageEl.replaceChildren(img);
+        } else {
+          imageEl.innerHTML =
+            '<span class="text-text-muted font-pixel text-[10px]">♪</span>';
+        }
       }
 
       if (track.nowPlaying) {
@@ -237,7 +246,7 @@ const LASTFM_LOGO =
         if (now - lastFetch < FETCH_INTERVAL) return;
         lastFetch = now;
 
-        const response = await fetch("/api/lastfm");
+        const response = await fetch("/api/listenbrainz");
         if (response.ok) {
           const data = await response.json();
           updateCard(data);
@@ -245,11 +254,11 @@ const LASTFM_LOGO =
         }
         throw new Error("Failed to fetch");
       } catch (error) {
-        console.error("Error fetching Last.fm data:", error);
-        const trackEl = document.getElementById("lastfm-track");
-        const artistEl = document.getElementById("lastfm-artist");
+        console.error("Error fetching ListenBrainz data:", error);
+        const trackEl = document.getElementById("lb-track");
+        const artistEl = document.getElementById("lb-artist");
         if (trackEl) trackEl.textContent = "ERR_CONNECTION";
-        if (artistEl) artistEl.textContent = "Last.fm API unreachable";
+        if (artistEl) artistEl.textContent = "ListenBrainz API unreachable";
       }
     }
 
@@ -261,9 +270,9 @@ const LASTFM_LOGO =
     });
 
     /* ── Recent tracks modal ─────────────────────────────────────────── */
-    const modal = document.getElementById("lastfm-modal");
-    const openBtn = document.getElementById("lastfm-recent-btn");
-    const listEl = document.getElementById("lastfm-list");
+    const modal = document.getElementById("lb-modal");
+    const openBtn = document.getElementById("lb-recent-btn");
+    const listEl = document.getElementById("lb-list");
     let loadedOnce = false;
 
     function escapeHtml(str) {
@@ -300,7 +309,7 @@ const LASTFM_LOGO =
       listEl.innerHTML = tracks
         .map((t) => {
           const imgUrl = safeModalUrl(t.image);
-          const linkUrl = safeModalUrl(t.url) || "https://www.last.fm";
+          const linkUrl = safeModalUrl(t.url) || "https://listenbrainz.org";
           const cover = imgUrl
             ? `<img src="${escapeHtml(imgUrl)}" alt="" class="w-10 h-10 rounded object-cover flex-shrink-0 border border-highlight-med">`
             : `<div class="w-10 h-10 rounded bg-overlay border border-highlight-med flex-shrink-0"></div>`;
@@ -327,7 +336,7 @@ const LASTFM_LOGO =
     async function loadRecent() {
       if (!listEl) return;
       try {
-        const res = await fetch("/api/lastfm-recent");
+        const res = await fetch("/api/listenbrainz-recent");
         const data = await res.json();
         renderList(data.tracks);
       } catch (err) {
@@ -358,10 +367,10 @@ const LASTFM_LOGO =
     if (openBtn) openBtn.addEventListener("click", openModal);
     if (modal) {
       modal
-        .querySelector(".lastfm-modal-backdrop")
+        .querySelector(".lb-modal-backdrop")
         ?.addEventListener("click", closeModal);
       modal
-        .querySelector(".lastfm-modal-close")
+        .querySelector(".lb-modal-close")
         ?.addEventListener("click", closeModal);
     }
     document.addEventListener("keydown", (e) => {

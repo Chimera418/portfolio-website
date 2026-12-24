@@ -27,7 +27,7 @@ interface CandidateMeta {
 // In-memory cache for fast local responses within the same instance
 let inMemoryCache: { games: PerfectGame[]; timestamp: number } | null = null;
 const CACHE_TTL_MS = 1000 * 60 * 60; // 1 hour
-const REDIS_CACHE_KEY = 'perfect_games_v4';
+const REDIS_CACHE_KEY = 'perfect_games_v5';
 const REDIS_TTL_SEC = 60 * 60 * 6; // 6 hours
 const STEAM_PROFILE_URL = 'https://steamcommunity.com/id/gamingchimera';
 
@@ -50,6 +50,15 @@ const KNOWN_CANDIDATES: Array<{ appid: number } & CandidateMeta> = [
       'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1817070/header.jpg?t=1787838689',
     capsule:
       'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1817070/capsule_231x87.jpg?t=1787838689',
+  },
+  {
+    appid: 1817190,
+    name: 'Marvel’s Spider-Man: Miles Morales',
+    playtime: '100%',
+    image:
+      'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1817190/header.jpg',
+    capsule:
+      'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1817190/capsule_231x87.jpg',
   },
   {
     appid: 752590,
@@ -104,7 +113,50 @@ function formatPlaytime(minutes?: number): string | undefined {
 }
 
 /**
- * Verify a single Steam game's achievement completion via the official Steam Web API.
+ * Fallback verification via public Steam Community XML stats (handles games where
+ * Steam's Web API returns 403 even though public stats XML is accessible).
+ */
+async function verifyViaSteamXml(
+  appid: number,
+  meta: CandidateMeta,
+): Promise<PerfectGame | null> {
+  try {
+    const res = await fetch(`${STEAM_PROFILE_URL}/stats/${appid}/?tab=achievements&xml=1`, {
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        Accept: 'text/xml,application/xml,*/*',
+      },
+    });
+    if (!res.ok) return null;
+    const xml = await res.text();
+    const total = (xml.match(/<achievement\b/g) || []).length;
+    const unlocked = (xml.match(/closed="1"/g) || []).length;
+    if (total === 0 || unlocked !== total) return null;
+
+    const nameMatch = xml.match(/<gameName><!\[CDATA\[(.*?)\]\]><\/gameName>/);
+    return {
+      appid,
+      name: meta.name || nameMatch?.[1] || `App ${appid}`,
+      achievements: { unlocked, total },
+      playtime: meta.playtime || '100%',
+      image:
+        meta.image ||
+        `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appid}/header.jpg`,
+      capsule:
+        meta.capsule ||
+        `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${appid}/capsule_184x69.jpg`,
+      url: `${STEAM_PROFILE_URL}/stats/${appid}/?tab=achievements`,
+      badge: '100% Complete',
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Verify a single Steam game's achievement completion via the official Steam Web API,
+ * falling back to Steam Community XML when the Web API returns 403.
  */
 async function verifyViaSteamWebApi(
   appid: number,
@@ -116,7 +168,12 @@ async function verifyViaSteamWebApi(
     const res = await fetch(
       `https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/v1/?key=${encodeURIComponent(apiKey)}&steamid=${encodeURIComponent(steamId)}&appid=${appid}`,
     );
-    if (!res.ok) return null;
+    if (!res.ok) {
+      if (res.status === 403) {
+        return await verifyViaSteamXml(appid, meta);
+      }
+      return null;
+    }
     const data = await res.json();
     const stats = data?.playerstats;
     if (!stats?.success || !Array.isArray(stats.achievements) || stats.achievements.length === 0) {

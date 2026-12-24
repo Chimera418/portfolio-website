@@ -27,14 +27,13 @@ interface CandidateMeta {
 // In-memory cache for fast local responses within the same instance
 let inMemoryCache: { games: PerfectGame[]; timestamp: number } | null = null;
 const CACHE_TTL_MS = 1000 * 60 * 60; // 1 hour
-const REDIS_CACHE_KEY = 'perfect_games_v5';
+const REDIS_CACHE_KEY = 'perfect_games_v6';
 const REDIS_TTL_SEC = 60 * 60 * 6; // 6 hours
 const STEAM_PROFILE_URL = 'https://steamcommunity.com/id/gamingchimera';
 
-// Known candidate games (covers Family Shared titles that Steam's GetOwnedGames omits)
-const KNOWN_CANDIDATES: Array<{ appid: number } & CandidateMeta> = [
-  {
-    appid: 2483190,
+// Optional image/playtime overrides (plus private-marked Steam apps omitted by GetOwnedGames)
+const METADATA_OVERRIDES: Record<number, CandidateMeta> = {
+  2483190: {
     name: 'Forza Horizon 6',
     playtime: '31.0 hrs',
     image:
@@ -42,8 +41,7 @@ const KNOWN_CANDIDATES: Array<{ appid: number } & CandidateMeta> = [
     capsule:
       'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2483190/d0e851e9a3d316fb587984f22d81e6288b2f1485/capsule_231x87_alt_assets_6.jpg?t=1793894652',
   },
-  {
-    appid: 1817070,
+  1817070: {
     name: 'Marvel’s Spider-Man Remastered',
     playtime: '69.1 hrs',
     image:
@@ -51,44 +49,15 @@ const KNOWN_CANDIDATES: Array<{ appid: number } & CandidateMeta> = [
     capsule:
       'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1817070/capsule_231x87.jpg?t=1787838689',
   },
-  {
-    appid: 1817190,
-    name: 'Marvel’s Spider-Man: Miles Morales',
-    playtime: '100%',
-    image:
-      'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1817190/header.jpg',
-    capsule:
-      'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1817190/capsule_231x87.jpg',
-  },
-  {
-    appid: 752590,
-    name: 'A Plague Tale: Innocence',
-    playtime: '15.2 hrs',
-    image:
-      'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/752590/header.jpg?t=1784712345',
-    capsule:
-      'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/752590/capsule_231x87.jpg?t=1784712345',
-  },
-  {
-    appid: 2592160,
-    name: 'Dispatch',
-    playtime: '24.2 hrs',
-    image:
-      'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2592160/header.jpg?t=1792683942',
-    capsule:
-      'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2592160/925ffa7e3699d5c9c1369be5d4c3369f0e907e00/capsule_231x87.jpg?t=1792683942',
-  },
-  {
-    appid: 4796160,
+  4796160: {
     name: 'Print I Love U',
-    playtime: 'Played',
     image:
       'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/4796160/3dd47ea7113f34c01e6301639cc11ec9b6f58019/header.jpg?t=1791545817',
     capsule:
       'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/4796160/83730f8b1691d56512d4692c052772f003d9ad26/capsule_231x87.jpg?t=1791545817',
   },
-  {
-    appid: 1111030,
+  // Private-marked app omitted from GetOwnedGames; verified via public XML stats
+  1111030: {
     name: 'Hentai Bad Girls',
     playtime: 'Played',
     image:
@@ -96,16 +65,7 @@ const KNOWN_CANDIDATES: Array<{ appid: number } & CandidateMeta> = [
     capsule:
       'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1111030/capsule_231x87.jpg?t=1777667815',
   },
-  {
-    appid: 1849000,
-    name: 'SEX with HITLER',
-    playtime: 'Played',
-    image:
-      'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1849000/header.jpg?t=1740693153',
-    capsule:
-      'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1849000/capsule_231x87.jpg?t=1740693153',
-  },
-];
+};
 
 function formatPlaytime(minutes?: number): string | undefined {
   if (!minutes || minutes <= 0) return undefined;
@@ -205,122 +165,88 @@ async function verifyViaSteamWebApi(
 }
 
 /**
- * Resolve a game name (e.g., from Lanyard recent_games) to a Steam appid.
- */
-async function lookupSteamAppId(name: string): Promise<number | null> {
-  try {
-    const res = await fetch(
-      `https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(name)}&l=english&cc=US`,
-    );
-    if (!res.ok) return null;
-    const data = await res.json();
-    const first = data?.items?.[0];
-    return typeof first?.id === 'number' ? first.id : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Discover and verify all 100% completed games via the official Steam Web API.
+ * Automatically discover and verify all 100% completed games across the user's own
+ * library and any configured Steam Family member libraries.
  */
 async function fetchAndVerifyAllPerfectGames(
   apiKey: string,
   steamId: string,
-  upstashUrl?: string,
-  upstashToken?: string,
+  familyIds: string[],
 ): Promise<PerfectGame[]> {
   const candidateMap = new Map<number, CandidateMeta>();
 
-  // 1. Seed with known candidates (includes Family Shared titles)
-  for (const c of KNOWN_CANDIDATES) {
-    candidateMap.set(c.appid, {
-      name: c.name,
-      playtime: c.playtime,
-      image: c.image,
-      capsule: c.capsule,
-    });
-  }
+  // 1. Fetch owned games across user + all Steam Family members in parallel
+  const libraryIds = Array.from(new Set([steamId, ...familyIds].filter(Boolean)));
 
-  // 2. Fetch all owned games + recently played games from Steam Web API
-  const [ownedRes, recentRes] = await Promise.all([
-    fetch(
-      `https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?key=${encodeURIComponent(apiKey)}&steamid=${encodeURIComponent(steamId)}&include_appinfo=true&include_played_free_games=true`,
-    ).catch(() => null),
-    fetch(
-      `https://api.steampowered.com/IPlayerService/GetRecentlyPlayedGames/v1/?key=${encodeURIComponent(apiKey)}&steamid=${encodeURIComponent(steamId)}&count=20`,
-    ).catch(() => null),
-  ]);
+  await Promise.all(
+    libraryIds.map(async (sid) => {
+      try {
+        const res = await fetch(
+          `https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?key=${encodeURIComponent(apiKey)}&steamid=${encodeURIComponent(sid)}&include_appinfo=true&include_played_free_games=true&include_free_sub=true&skip_unvetted_apps=false`,
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        const games: any[] = data?.response?.games ?? [];
+        for (const g of games) {
+          if (!g || typeof g.appid !== 'number') continue;
+          const existing = candidateMap.get(g.appid) || {};
+          const override = METADATA_OVERRIDES[g.appid] || {};
+          candidateMap.set(g.appid, {
+            name: override.name || existing.name || g.name,
+            playtime:
+              sid === steamId
+                ? formatPlaytime(g.playtime_forever) || override.playtime || existing.playtime
+                : existing.playtime || override.playtime,
+            image: override.image || existing.image,
+            capsule: override.capsule || existing.capsule,
+          });
+        }
+      } catch (err) {
+        console.warn(`[Steam Perfect] GetOwnedGames failed for ${sid}:`, err);
+      }
+    }),
+  );
 
-  const mergeSteamGame = (g: any) => {
-    if (!g || typeof g.appid !== 'number') return;
-    const existing = candidateMap.get(g.appid) || {};
-    candidateMap.set(g.appid, {
-      ...existing,
-      name: existing.name || g.name,
-      playtime: formatPlaytime(g.playtime_forever) || existing.playtime,
-    });
-  };
-
-  if (ownedRes?.ok) {
-    const ownedData = await ownedRes.json().catch(() => null);
-    const ownedGames: any[] = ownedData?.response?.games ?? [];
-    for (const g of ownedGames) {
-      if (g.playtime_forever > 0) mergeSteamGame(g);
+  // Include private-marked override seeds (like 1111030) that GetOwnedGames omits
+  for (const [idStr, meta] of Object.entries(METADATA_OVERRIDES)) {
+    const id = Number(idStr);
+    if (!candidateMap.has(id)) {
+      candidateMap.set(id, { ...meta });
     }
   }
 
-  if (recentRes?.ok) {
-    const recentData = await recentRes.json().catch(() => null);
-    const recentGames: any[] = recentData?.response?.games ?? [];
-    for (const g of recentGames) {
-      mergeSteamGame(g);
-    }
-  }
+  // 2. Fast batch filter via GetTopAchievementsForGames (100 appids per request)
+  //    to keep only games where the user has unlocked at least 1 achievement.
+  const allAppIds = Array.from(candidateMap.keys());
+  const activeAppIds: number[] = [];
 
-  // 3. Also pull Lanyard recent_games from Upstash to catch newly played Family Shared games
-  if (upstashUrl && upstashToken) {
+  for (let i = 0; i < allAppIds.length; i += 100) {
+    const chunk = allAppIds.slice(i, i + 100);
+    const qs = chunk.map((id, idx) => `appids[${idx}]=${id}`).join('&');
     try {
-      const r = await fetch(`${upstashUrl}/get/recent_games`, {
-        headers: { Authorization: `Bearer ${upstashToken}` },
-      });
-      const j = await r.json();
-      const recentList: any[] = j?.result ? JSON.parse(j.result) : [];
-      if (Array.isArray(recentList)) {
-        const knownNames = new Set(
-          Array.from(candidateMap.values())
-            .map((m) => m.name?.toLowerCase().trim())
-            .filter(Boolean),
-        );
-        const toLookup = recentList
-          .filter((g) => g?.name && !knownNames.has(g.name.toLowerCase().trim()))
-          .slice(0, 6);
-
-        const resolved = await Promise.all(
-          toLookup.map(async (g) => ({
-            name: g.name as string,
-            appid: await lookupSteamAppId(g.name),
-          })),
-        );
-        for (const item of resolved) {
-          if (item.appid && !candidateMap.has(item.appid)) {
-            candidateMap.set(item.appid, { name: item.name });
-          }
+      const res = await fetch(
+        `https://api.steampowered.com/IPlayerService/GetTopAchievementsForGames/v1/?key=${encodeURIComponent(apiKey)}&steamid=${encodeURIComponent(steamId)}&max_achievements=1&${qs}`,
+      );
+      if (!res.ok) continue;
+      const data = await res.json();
+      for (const g of data?.response?.games ?? []) {
+        if (g.total_achievements > 0 && Array.isArray(g.achievements) && g.achievements.length > 0) {
+          activeAppIds.push(g.appid);
         }
       }
     } catch (err) {
-      console.warn('[Steam Perfect] Lanyard recent_games discovery error:', err);
+      console.warn('[Steam Perfect] GetTopAchievementsForGames batch error:', err);
     }
   }
 
-  // 4. Verify all candidates in batches of 15 via Steam Web API
-  const entries = Array.from(candidateMap.entries());
+  // 3. Verify exact 100% completion on only the games with achievement progress
   const perfectGames: PerfectGame[] = [];
-
-  for (let i = 0; i < entries.length; i += 15) {
-    const batch = entries.slice(i, i + 15);
+  for (let i = 0; i < activeAppIds.length; i += 15) {
+    const batch = activeAppIds.slice(i, i + 15);
     const results = await Promise.all(
-      batch.map(([appid, meta]) => verifyViaSteamWebApi(appid, apiKey, steamId, meta)),
+      batch.map((appid) =>
+        verifyViaSteamWebApi(appid, apiKey, steamId, candidateMap.get(appid) || {}),
+      ),
     );
     for (const game of results) {
       if (game) perfectGames.push(game);
@@ -423,15 +349,20 @@ export const GET: APIRoute = async (ctx) => {
     (import.meta.env?.STEAM_API_KEY as string | undefined) || process.env.STEAM_API_KEY;
   const STEAM_ID =
     (import.meta.env?.STEAM_ID as string | undefined) || process.env.STEAM_ID || '76561199145733042';
+  const familyRaw =
+    (import.meta.env?.STEAM_FAMILY_IDS as string | undefined) || process.env.STEAM_FAMILY_IDS || '';
+  const familyIds = familyRaw
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => /^\d+$/.test(s));
 
-  // 3. Live verification via official Steam Web API
+  // 3. Live automatic discovery & verification via Steam Web API
   if (STEAM_API_KEY) {
     try {
       const verifiedGames = await fetchAndVerifyAllPerfectGames(
         STEAM_API_KEY,
         STEAM_ID,
-        UPSTASH_URL,
-        UPSTASH_TOKEN,
+        familyIds,
       );
 
       if (verifiedGames.length > 0) {
@@ -468,30 +399,11 @@ export const GET: APIRoute = async (ctx) => {
     }
   }
 
-  // 4. Fallback to known list if live fetching fails completely
-  const fallback = KNOWN_CANDIDATES.map((c) => ({
-    appid: c.appid,
-    name: c.name || `App ${c.appid}`,
-    achievements: { unlocked: 100, total: 100 },
-    playtime: c.playtime,
-    image:
-      c.image ||
-      `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${c.appid}/header.jpg`,
-    capsule:
-      c.capsule ||
-      `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${c.appid}/capsule_184x69.jpg`,
-    url: `${STEAM_PROFILE_URL}/stats/${c.appid}/?tab=achievements`,
-    badge: '100% Complete',
-  }));
-
-  return new Response(
-    JSON.stringify({ games: fallback, totalCount: fallback.length, cached: false }),
-    {
-      status: 200,
-      headers: {
-        'Content-Type': 'application/json',
-        'Cache-Control': 'public, s-maxage=300',
-      },
+  return new Response(JSON.stringify({ games: [], totalCount: 0, cached: false }), {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'public, s-maxage=300',
     },
-  );
+  });
 };
